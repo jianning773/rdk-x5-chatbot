@@ -79,7 +79,11 @@ tuya_iot_license_t license;
  */
 void user_log_output_cb(const char *str)
 {
+#if defined(BOARD_CHOICE_RDK_X5) && BOARD_CHOICE_RDK_X5
+    tkl_log_output(str);
+#else
     tal_uart_write(TUYA_UART_NUM_0, (const uint8_t *)str, strlen(str));
+#endif
 }
 
 /**
@@ -187,7 +191,9 @@ void user_event_handler_on(tuya_iot_client_t *client, tuya_event_msg_t *event)
     case TUYA_EVENT_DIRECT_MQTT_CONNECTED: {
 #if defined(ENABLE_QRCODE) && (ENABLE_QRCODE == 1)
         char buffer[255];
-        sprintf(buffer, "https://smartapp.tuya.com/s/p?p=%s&uuid=%s&v=2.0", TUYA_PRODUCT_ID, license.uuid);
+        snprintf(buffer, sizeof(buffer), "https://smartapp.tuya.com/s/p?p=%s&uuid=%s&v=2.0", TUYA_PRODUCT_ID,
+                 license.uuid);
+        PR_NOTICE("Pairing QR URL: %s", buffer);
         qrcode_string_output(buffer, user_log_output_cb, 0);
 #endif
     } break;

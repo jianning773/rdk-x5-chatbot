@@ -37,6 +37,7 @@
 #include "lv_vendor.h"
 #include "qrcodegen.h"
 #include "svc_ai_player.h"
+#include "tuya_iot.h"
 #include "tuya_log.h"
 #endif
 
@@ -84,6 +85,11 @@ typedef struct {
 ***********************************************************/
 static VIEW_T s_v;
 static bool   s_ui_built;
+
+#ifndef LVGL_PC_SIMULATOR
+static void qr_overlay_open_locked(void);
+static void qr_overlay_close_locked(void);
+#endif
 
 static volatile float    s_mic_level;
 static volatile float    s_spk_level;
@@ -512,6 +518,11 @@ static void view_build(void)
     view_show_greeting();
     view_refresh();
     s_ui_built = true;
+#ifndef LVGL_PC_SIMULATOR
+    if (s_v.pairing) {
+        qr_overlay_open_locked();
+    }
+#endif
 }
 
 /* Peaks decay only when no fresh audio frame arrived, so slow frame rates do not flicker. */
@@ -677,6 +688,13 @@ static void ui_disp_other_msg(uint32_t type, uint8_t *data, int len)
     ces_lock();
     s_v.pairing = (type == AI_UI_DISP_NETCFG_BEGIN);
     view_refresh();
+#ifndef LVGL_PC_SIMULATOR
+    if (type == AI_UI_DISP_NETCFG_BEGIN) {
+        qr_overlay_open_locked();
+    } else if (type == AI_UI_DISP_NETCFG_COMPLETE) {
+        qr_overlay_close_locked();
+    }
+#endif
     ces_unlock();
 }
 
@@ -847,15 +865,26 @@ static void qr_overlay_close_cb(lv_event_t *e)
  * argb8888 sources; grey formats are silently skipped and draw nothing. */
 static bool qr_render(void)
 {
-    char     url[192];
-    uint8_t *tmp;
-    uint8_t *cod;
-    int      n, quiet, px, scale, size, x, y, sx, sy;
-    uint32_t *pix;
-    bool     ok;
+    char               url[192];
+    uint8_t           *tmp;
+    uint8_t           *cod;
+    int                n, quiet, px, scale, size, x, y, sx, sy;
+    uint32_t          *pix;
+    bool               ok;
+    tuya_iot_client_t *client = tuya_iot_client_get();
+    const char        *pid    = (client && client->config.productkey && *client->config.productkey)
+                                    ? client->config.productkey
+                                    : TUYA_PRODUCT_ID;
+    const char        *uuid   = (client && client->config.uuid && *client->config.uuid)
+                                    ? client->config.uuid
+                                    : TUYA_OPENSDK_UUID;
 
-    snprintf(url, sizeof(url), "https://smartapp.tuya.com/s/p?p=%s&uuid=%s&v=2.0", TUYA_PRODUCT_ID,
-             TUYA_OPENSDK_UUID);
+    if ((uuid == NULL) || (uuid[0] == '\0')) {
+        PR_WARN("qr render skipped: empty device uuid");
+        return false;
+    }
+
+    snprintf(url, sizeof(url), "https://smartapp.tuya.com/s/p?p=%s&uuid=%s&v=2.0", pid, uuid);
 
     tmp = malloc(qrcodegen_BUFFER_LEN_MAX);
     cod = malloc(qrcodegen_BUFFER_LEN_MAX);
@@ -972,6 +1001,25 @@ static void qr_overlay_build(void)
     close_hint = ovl_label_create(card, ces_fonts->sans_16, CES_COLOR_INK_FAINT);
     lv_label_set_text(close_hint, ces_str(CES_STR_QR_CLOSE));
     lv_obj_align(close_hint, LV_ALIGN_TOP_MID, 0, 60 + qr_side + 10 + 48 + 8);
+}
+
+static void qr_overlay_open_locked(void)
+{
+    if (!s_ui_built || (s_qr_overlay != NULL)) {
+        return;
+    }
+    if (!qr_render()) {
+        PR_ERR("qr render failed");
+        return;
+    }
+    qr_overlay_build();
+}
+
+static void qr_overlay_close_locked(void)
+{
+    if (s_qr_overlay != NULL) {
+        qr_overlay_close_cb(NULL);
+    }
 }
 #endif /* LVGL_PC_SIMULATOR */
 

@@ -92,17 +92,28 @@ static OPERATE_RET __board_register_audio(void)
         alsa_cfg.spk_sample_rate = TDD_ALSA_SAMPLE_16000;
 
         // ALSA buffer configuration
-        #if defined(CONFIG_ALSA_BUFFER_FRAMES)
+        #if defined(ALSA_BUFFER_FRAMES)
+            alsa_cfg.buffer_frames = ALSA_BUFFER_FRAMES;
+        #elif defined(CONFIG_ALSA_BUFFER_FRAMES)
             alsa_cfg.buffer_frames = CONFIG_ALSA_BUFFER_FRAMES;
         #else
-            alsa_cfg.buffer_frames = 1024;  // Default buffer size
+            alsa_cfg.buffer_frames = 1280;  // Default buffer size (4 x 20ms @ 16kHz)
         #endif
 
-        #if defined(CONFIG_ALSA_PERIOD_FRAMES)
+        #if defined(ALSA_PERIOD_FRAMES)
+            alsa_cfg.period_frames = ALSA_PERIOD_FRAMES;
+        #elif defined(CONFIG_ALSA_PERIOD_FRAMES)
             alsa_cfg.period_frames = CONFIG_ALSA_PERIOD_FRAMES;
         #else
-            alsa_cfg.period_frames = 256;   // Default period size
+            alsa_cfg.period_frames = 320;   // Match 20ms (640B) VAD/AEC frame size
         #endif
+
+        if (alsa_cfg.period_frames < 320) {
+            alsa_cfg.period_frames = 320;
+        }
+        if (alsa_cfg.buffer_frames < alsa_cfg.period_frames * 4) {
+            alsa_cfg.buffer_frames = alsa_cfg.period_frames * 4;
+        }
 
         // AEC configuration (for future use)
         #if defined(ENABLE_AUDIO_AEC) && (ENABLE_AUDIO_AEC == 1)
@@ -126,6 +137,7 @@ static OPERATE_RET __board_register_audio(void)
         PR_INFO("  Sample rate: %d Hz", alsa_cfg.sample_rate);
         PR_INFO("  Channels: %d", alsa_cfg.channels);
         PR_INFO("  Bit depth: %d bits", alsa_cfg.data_bits);
+        PR_INFO("  Buffer/Period frames: %u / %u", alsa_cfg.buffer_frames, alsa_cfg.period_frames);
 
     #else
         PR_WARN("AUDIO_CODEC_NAME not defined, skipping audio registration");

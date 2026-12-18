@@ -815,11 +815,22 @@ void ces_settings_create(lv_obj_t *parent)
     lv_obj_set_style_text_align(s_sh.auth_val, LV_TEXT_ALIGN_RIGHT, 0);
 
     {
-        char buf[64];
+        char               buf[64];
+        const char        *uuid    = TUYA_OPENSDK_UUID;
+        const char        *authkey = TUYA_OPENSDK_AUTHKEY;
+#ifndef LVGL_PC_SIMULATOR
+        tuya_iot_client_t *client  = tuya_iot_client_get();
+        if ((client != NULL) && (client->config.uuid != NULL) && (client->config.uuid[0] != '\0')) {
+            uuid = client->config.uuid;
+        }
+        if ((client != NULL) && (client->config.authkey != NULL) && (client->config.authkey[0] != '\0')) {
+            authkey = client->config.authkey;
+        }
+#endif
 
-        cred_mask(buf, sizeof(buf), TUYA_OPENSDK_UUID, 8, 4);
+        cred_mask(buf, sizeof(buf), uuid, 8, 4);
         lv_label_set_text(s_sh.uuid_val, buf);
-        cred_mask(buf, sizeof(buf), TUYA_OPENSDK_AUTHKEY, 4, 4);
+        cred_mask(buf, sizeof(buf), authkey, 4, 4);
         lv_label_set_text(s_sh.auth_val, buf);
     }
 
