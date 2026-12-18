@@ -1,0 +1,11 @@
+.build/
+dist/
+app_default.config
+TuyaOpen/
+.cache/
+.env*
+*.log
+*.pem
+*.key
+*.tgz
+*.bak
